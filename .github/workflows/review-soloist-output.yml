@@ -1,0 +1,35 @@
+name: Publish Soloist picker review
+on:
+  push:
+    branches: [review-soloist-output-48955561493]
+permissions: {}
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Read the reviewed bundle from the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ASSET_ID: '869454710'
+          SHA256: '969f089b9ae7d81600b64bee3cce2342e3d15e9b7d09bb2819098239eff48acb'
+        run: |
+          gh api -H 'Accept: application/octet-stream' "repos/$GITHUB_REPOSITORY/releases/assets/$ASSET_ID" > "$RUNNER_TEMP/review.zip"
+          echo "$SHA256  $RUNNER_TEMP/review.zip" | sha256sum --check
+          unzip -q "$RUNNER_TEMP/review.zip" -d "$RUNNER_TEMP/site"
+      - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
+        with:
+          path: ${{ runner.temp }}/site
+  deploy:
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - id: publish
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
