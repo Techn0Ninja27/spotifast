@@ -30,6 +30,8 @@ use std::{
 };
 use tokio::sync::watch;
 
+pub const DEFAULT_CACHE_SIZE_MB: i32 = 512;
+
 /// No Debug: a personal Soloist key is a usable secret.
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct Key {
@@ -255,6 +257,7 @@ pub struct Config {
     pub notify: Notify,
     pub audio_config: crate::player::EngineConfig,
     pub output_volume: OutputVolume,
+    pub cache_size_mb: i32,
     pub prefs: quality::Prefs,
 }
 
@@ -289,6 +292,7 @@ async fn run(args: Config, client: Client, mut stopped: watch::Receiver<bool>) -
         notify,
         audio_config,
         output_volume,
+        cache_size_mb,
         prefs,
     } = args;
     ensure!(install::supported(), Failure::Unsupported);
@@ -416,6 +420,7 @@ async fn run(args: Config, client: Client, mut stopped: watch::Receiver<bool>) -
                 client: &client,
                 audio_config: &audio_config,
                 output_volume: &output_volume,
+                cache_size_mb,
                 prefs,
             },
             stopped.clone(),
@@ -573,6 +578,7 @@ struct Player<'a> {
     client: &'a Client,
     audio_config: &'a crate::player::EngineConfig,
     output_volume: &'a OutputVolume,
+    cache_size_mb: i32,
     prefs: quality::Prefs,
 }
 struct CancelDownload(tokio::task::AbortHandle);
@@ -580,6 +586,14 @@ impl Drop for CancelDownload {
     fn drop(&mut self) {
         self.0.abort();
     }
+}
+fn storage_args(command: &mut tokio::process::Command, data: &std::path::Path, cache_size_mb: i32) {
+    command
+        .args(["--cache-size", &cache_size_mb.to_string()])
+        .arg("--data-dir")
+        .arg(data)
+        .arg("--cache-dir")
+        .arg(data.join("cache"));
 }
 
 async fn process(player: Player<'_>, mut stopped: watch::Receiver<bool>) -> Result<Outcome> {
@@ -594,6 +608,7 @@ async fn process(player: Player<'_>, mut stopped: watch::Receiver<bool>) -> Resu
         client,
         audio_config,
         output_volume,
+        cache_size_mb,
         prefs,
     } = player;
     for file in ["ws.addr", "ws.port"] {
@@ -634,6 +649,7 @@ async fn process(player: Player<'_>, mut stopped: watch::Receiver<bool>) -> Resu
         log::info!("PipeWire plays no audio here, so Soloist uses its ordinary output");
         command.env("PIPEWIRE_REMOTE", audio::NO_PIPEWIRE);
     }
+    storage_args(&mut command, data, cache_size_mb);
     command
         .args([
             "--device-name",
@@ -642,14 +658,8 @@ async fn process(player: Player<'_>, mut stopped: watch::Receiver<bool>) -> Resu
             &key.value,
             "--ws",
             "127.0.0.1:0",
-            "--cache-size",
-            "512",
             "--verbose",
         ])
-        .arg("--data-dir")
-        .arg(data)
-        .arg("--cache-dir")
-        .arg(data.join("cache"))
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
@@ -1215,6 +1225,17 @@ fn exited(system: &mut sysinfo::System, pid: sysinfo::Pid) -> bool {
 mod tests {
     use super::*;
 
+    #[test]
+    fn managed_soloist_receives_its_cache_limit_in_mb() {
+        for mb in [0, DEFAULT_CACHE_SIZE_MB, 2048] {
+            let mut command = tokio::process::Command::new("soloist");
+            storage_args(&mut command, std::path::Path::new("test-data"), mb);
+            let mut args = command.as_std().get_args();
+            assert!(args.any(|arg| arg == "--cache-size"));
+            assert_eq!(args.next(), Some(std::ffi::OsStr::new(&mb.to_string())));
+        }
+    }
+
     fn key(account: &str, value: &str) -> Key {
         Key {
             account: account.into(),
@@ -1666,6 +1687,7 @@ mod tests {
             }),
             audio_config,
             output_volume: OutputVolume::default(),
+            cache_size_mb: DEFAULT_CACHE_SIZE_MB,
             prefs: quality::Prefs::default(),
         });
         let result = tokio::time::timeout(Duration::from_secs(120), async {

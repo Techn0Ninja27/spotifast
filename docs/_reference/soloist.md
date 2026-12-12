@@ -177,10 +177,11 @@ bitrate. Hovering the badge lists the bitrate, the quality tier, the decoded
 and output formats and whether normalization is on. It appears only while
 Soloist on this computer plays, and gives way first in a narrow window.
 
-Its
-[startup options](https://developer.spotify.com/documentation/soloist/reference/command-line)
-include a cache-size limit and a PipeWire output on Linux; Spotifast does not
-yet expose those as Soloist preferences.
+Spotifast gives Soloist a 512 MB cache by default. To change it for one
+run, quit Spotifast and launch it with `spotifast --soloist-cache-size 2048`
+for a 2048 MB limit, or use `0` for unlimited space. Spotifast passes the
+limit to Soloist each time it starts the player.
+[Soloist startup options](https://developer.spotify.com/documentation/soloist/reference/command-line)
 
 On Windows, open the device picker and choose **Audio output** once Soloist
 is ready. Spotifast shows this control when the installed Soloist build
