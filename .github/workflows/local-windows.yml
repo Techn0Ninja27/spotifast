@@ -1,0 +1,62 @@
+name: Build local Windows player
+on:
+  push:
+    branches: [local-build-workflow]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 150
+    env:
+      CMAKE_GENERATOR: Ninja
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - run: vcpkg install glew:x64-windows-static
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - name: Build baseline with demo controls for review captures
+        run: |
+          cargo build --release --locked --features demo
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          New-Item -Type Directory -Path artifacts/baseline -Force
+          Copy-Item target/release/spotifast.exe artifacts/baseline
+      - uses: actions/upload-artifact@v7
+        with:
+          name: baseline-demo
+          path: artifacts/baseline
+      - name: Check out the combined local patches
+        run: |
+          for ($i = 0; $i -lt 45; $i++) {
+            git ls-remote --exit-code --heads origin local-windows-candidate
+            if ($LASTEXITCODE -eq 0) { break }
+            Start-Sleep 20
+          }
+          git fetch --no-tags origin refs/heads/local-windows-candidate
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          git checkout --detach FETCH_HEAD
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          git rev-parse HEAD | Set-Content artifacts/commit.txt
+      - name: Build patched player with demo controls
+        run: |
+          cargo build --release --locked --features demo
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          New-Item -Type Directory -Path artifacts/demo
+          Copy-Item target/release/spotifast.exe,artifacts/commit.txt artifacts/demo
+      - uses: actions/upload-artifact@v7
+        with:
+          name: candidate-demo
+          path: artifacts/demo
+      - name: Build patched player with standard release features
+        run: |
+          cargo build --release --locked
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          New-Item -Type Directory -Path artifacts/install
+          Copy-Item target/release/spotifast.exe,artifacts/commit.txt artifacts/install
+          Get-FileHash artifacts/install/spotifast.exe
+      - uses: actions/upload-artifact@v7
+        with:
+          name: local-windows-x64
+          path: artifacts/install
