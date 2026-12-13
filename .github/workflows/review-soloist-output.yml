@@ -12,8 +12,8 @@ jobs:
       - name: Read the reviewed bundle from the draft release
         env:
           GH_TOKEN: ${{ github.token }}
-          ASSET_ID: '870291160'
-          SHA256: '5c67bbf7abe40aa6d91f73e53c445b00a3d44e87b2ea620cce6a819fe5c18914'
+          ASSET_ID: '874781221'
+          SHA256: '1d6a4acab776ed0f28aa7f5bef11e60b872a4d4ad1ce173fa1fc9990a3616d16'
         run: |
           gh api -H 'Accept: application/octet-stream' "repos/$GITHUB_REPOSITORY/releases/assets/$ASSET_ID" > "$RUNNER_TEMP/review.zip"
           echo "$SHA256  $RUNNER_TEMP/review.zip" | sha256sum --check
